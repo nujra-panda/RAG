@@ -9,6 +9,7 @@ wheels/
 /cache/
 /cache
 cache
+.env
 
 # Virtual environments
 .venv

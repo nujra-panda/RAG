@@ -4,6 +4,13 @@ from lib.search_utils import load_movies
 from lib.semantic_search import ChunkedSemanticSearch, semantic_chunk, verify_model
 
 
+def _load_movie_documents() -> list[dict]:
+    movies_data = load_movies()
+    if isinstance(movies_data, dict) and "movies" in movies_data:
+        return movies_data["movies"]
+    return movies_data
+
+
 def chunk_text(
     text: str, chunk_size: int = 200, overlap: int = 0
 ) -> list[str]:
@@ -32,9 +39,9 @@ def chunk_text(
     return chunks
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Semantic Search CLI")
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
     subparsers.add_parser("verify", help="Verify the loaded embedding model")
 
@@ -87,56 +94,51 @@ def main() -> None:
         help="Maximum number of results to return (default: 5)",
     )
 
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
 
-    match args.command:
-        case "verify":
-            verify_model()
-        case "chunk":
-            try:
+    try:
+        match args.command:
+            case "verify":
+                verify_model()
+
+            case "chunk":
                 chunks = chunk_text(args.text, args.chunk_size, args.overlap)
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
+                print(f"Chunking {len(args.text)} characters")
+                for idx, chunk in enumerate(chunks, start=1):
+                    print(f"{idx}. {chunk}")
 
-            print(f"Chunking {len(args.text)} characters")
-            for idx, chunk in enumerate(chunks, start=1):
-                print(f"{idx}. {chunk}")
-        case "semantic-chunk":
-            try:
+            case "semantic-chunk":
                 chunks = semantic_chunk(args.text, args.max_chunk_size, args.overlap)
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
+                print(f"Semantically chunking {len(args.text)} characters")
+                for idx, chunk in enumerate(chunks, start=1):
+                    print(f"{idx}. {chunk}")
 
-            print(f"Semantically chunking {len(args.text)} characters")
-            for idx, chunk in enumerate(chunks, start=1):
-                print(f"{idx}. {chunk}")
-        case "embed-chunks":
-            movies_data = load_movies()
-            documents = (
-                movies_data["movies"]
-                if isinstance(movies_data, dict) and "movies" in movies_data
-                else movies_data
-            )
-            searcher = ChunkedSemanticSearch()
-            embeddings = searcher.load_or_create_chunk_embeddings(documents)
-            print(f"Generated {len(embeddings)} chunked embeddings")
-        case "search-chunked":
-            movies_data = load_movies()
-            documents = (
-                movies_data["movies"]
-                if isinstance(movies_data, dict) and "movies" in movies_data
-                else movies_data
-            )
-            searcher = ChunkedSemanticSearch()
-            searcher.load_or_create_chunk_embeddings(documents)
-            results = searcher.search_chunks(args.query, limit=args.limit)
-            for i, res in enumerate(results, start=1):
-                print(f"\n{i}. {res['title']} (score: {res['score']:.4f})")
-                print(f"   {res['document']}...")
-        case _:
-            parser.print_help()
+            case "embed-chunks":
+                documents = _load_movie_documents()
+                searcher = ChunkedSemanticSearch()
+                embeddings = searcher.load_or_create_chunk_embeddings(documents)
+                print(f"Generated {len(embeddings)} chunked embeddings")
+
+            case "search-chunked":
+                if args.limit <= 0:
+                    raise ValueError("limit must be greater than 0")
+                documents = _load_movie_documents()
+                searcher = ChunkedSemanticSearch()
+                searcher.load_or_create_chunk_embeddings(documents)
+                results = searcher.search_chunks(args.query, limit=args.limit)
+                for i, res in enumerate(results, start=1):
+                    print(f"\n{i}. {res['title']} (score: {res['score']:.4f})")
+                    print(f"   {res['document']}...")
+
+            case _:
+                parser.print_help()
+    except ValueError as err:
+        print(f"Error: {err}")
 
 
 if __name__ == "__main__":

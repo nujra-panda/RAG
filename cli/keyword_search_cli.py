@@ -14,26 +14,27 @@ from lib.keyword_search import (
 from lib.search_utils import load_stopwords
 
 
-def main() -> None:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Keyword Search CLI")
+    subparsers = parser.add_subparsers(dest="command", help="Available commands")
 
-    subparsers = parser.add_subparsers(dest="command")
+    search_parser = subparsers.add_parser("search", help="Search movies by keyword")
+    search_parser.add_argument("query", type=str, help="Search query")
 
-    search_parser = subparsers.add_parser("search")
-    search_parser.add_argument("query", type=str)
+    subparsers.add_parser("build", help="Build and cache the inverted index")
 
-    build_parser = subparsers.add_parser("build")
+    tf_parser = subparsers.add_parser("tf", help="Get term frequency for a document")
+    tf_parser.add_argument("document_id", type=int, help="Document ID")
+    tf_parser.add_argument("term", type=str, help="Term to look up")
 
-    tf_parser = subparsers.add_parser("tf")
-    tf_parser.add_argument("document_id", type=int)
-    tf_parser.add_argument("term", type=str)
+    idf_parser = subparsers.add_parser("idf", help="Get inverse document frequency")
+    idf_parser.add_argument("term", type=str, help="Term to look up")
 
-    idf_parser = subparsers.add_parser("idf")
-    idf_parser.add_argument("term", type=str)
-
-    tfidf_parser = subparsers.add_parser("tfidf")
-    tfidf_parser.add_argument("document_id", type=int)
-    tfidf_parser.add_argument("term", type=str)
+    tfidf_parser = subparsers.add_parser(
+        "tfidf", help="Get TF-IDF score for a document and term"
+    )
+    tfidf_parser.add_argument("document_id", type=int, help="Document ID")
+    tfidf_parser.add_argument("term", type=str, help="Term to score")
 
     bm25_idf_parser = subparsers.add_parser(
         "bm25idf", help="Get BM25 IDF score for a given term"
@@ -71,100 +72,62 @@ def main() -> None:
         help="Maximum number of results to return",
     )
 
+    return parser
+
+
+def main() -> None:
+    parser = build_parser()
     args = parser.parse_args()
 
-    match args.command:
-        case "search":
-            stopwords = load_stopwords()
-
-            try:
+    try:
+        match args.command:
+            case "search":
+                stopwords = load_stopwords()
                 results = search_command(args.query, stopwords, limit=5)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
+                print(f"Searching for: {args.query}")
+                for index, movie in enumerate(results, start=1):
+                    print(f"{index}. {movie['title']} (ID: {movie['id']})")
 
-            print(f"Searching for: {args.query}")
+            case "build":
+                build_command()
 
-            for index, movie in enumerate(results, start=1):
-                print(f"{index}. {movie['title']} (ID: {movie['id']})")
-
-        case "build":
-            build_command()
-
-        case "tf":
-            try:
+            case "tf":
                 tf = tf_command(args.document_id, args.term)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
-            print(f"Term frequency for {args.term} in {args.document_id} is {tf}")
+                print(f"Term frequency for {args.term} in {args.document_id} is {tf}")
 
-        case "idf":
-            try:
+            case "idf":
                 idf = idf_command(args.term)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
+                print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
 
-            print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
-
-        case "tfidf":
-            try:
+            case "tfidf":
                 tfidf = tfidf_command(args.document_id, args.term)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
-            print(
-                f"TF-IDF score of '{args.term}' in document '{args.document_id}': {tfidf:.2f}"
-            )
+                print(
+                    f"TF-IDF score of '{args.term}' in document '{args.document_id}': {tfidf:.2f}"
+                )
 
-        case "bm25idf":
-            try:
+            case "bm25idf":
                 bm25idf = bm25_idf_command(args.term)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
+                print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
 
-            print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
-
-        case "bm25tf":
-            try:
+            case "bm25tf":
                 bm25tf = bm25_tf_command(args.doc_id, args.term, args.k1, args.b)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
-            except ValueError as err:
-                print(f"Error: {err}")
-                return
+                print(
+                    f"BM25 TF score of '{args.term}' in document '{args.doc_id}': {bm25tf:.2f}"
+                )
 
-            print(
-                f"BM25 TF score of '{args.term}' in document '{args.doc_id}': {bm25tf:.2f}"
-            )
-
-        case "bm25search":
-            try:
+            case "bm25search":
+                if args.limit <= 0:
+                    raise ValueError("limit must be greater than 0")
                 results = bm25_search_command(args.query, limit=args.limit)
-            except FileNotFoundError:
-                print("Error: index cache not found. Run 'build' first.")
-                return
+                for rank, (movie, score) in enumerate(results, start=1):
+                    print(f"{rank}. ({movie['id']}) {movie['title']} - Score: {score:.2f}")
 
-            for rank, (movie, score) in enumerate(results, start=1):
-                print(f"{rank}. ({movie['id']}) {movie['title']} - Score: {score:.2f}")
-
-        case _:
-            parser.print_help()
+            case _:
+                parser.print_help()
+    except FileNotFoundError:
+        print("Error: index cache not found. Run 'build' first.")
+    except ValueError as err:
+        print(f"Error: {err}")
 
 
 if __name__ == "__main__":
