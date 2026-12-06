@@ -1,7 +1,7 @@
 import argparse
 
+from lib.keyword_search import build_command, search_command, tf_command, idf_command, tfidf_command
 from lib.search_utils import load_stopwords
-from lib.keyword_search import build_command, search_command
 
 
 def main() -> None:
@@ -13,6 +13,18 @@ def main() -> None:
     search_parser.add_argument("query", type=str)
 
     build_parser = subparsers.add_parser("build")
+
+    tf_parser = subparsers.add_parser("tf")
+    tf_parser.add_argument("document_id", type=int)
+    tf_parser.add_argument("term", type=str)
+
+    idf_parser = subparsers.add_parser("idf")
+    idf_parser.add_argument("term", type=str)
+
+    tfidf_parser = subparsers.add_parser("tfidf")
+    tfidf_parser.add_argument("document_id", type=int)
+    tfidf_parser.add_argument("term", type=str)
+
 
     args = parser.parse_args()
 
@@ -34,6 +46,39 @@ def main() -> None:
         case "build":
             build_command()
 
+        case "tf":
+            try:
+                tf = tf_command(args.document_id, args.term)
+            except FileNotFoundError:
+                print("Error: index cache not found. Run 'build' first.")
+                return
+            except ValueError as err:
+                print(f"Error: {err}")
+                return
+            print(f"Term frequency for {args.term} in {args.document_id} is {tf}")
+
+        case "idf":
+            try:
+                idf = idf_command(args.term)
+            except FileNotFoundError:
+                print("Error: index cache not found. Run 'build' first.")
+                return
+            except ValueError as err:
+                print(f"Error: {err}")
+                return
+
+            print(f"Inverse document frequency of '{args.term}': {idf:.2f}")
+
+        case "tfidf":
+            try:
+                tfidf = tfidf_command(args.document_id, args.term)
+            except FileNotFoundError:
+                print("Error: index cache not found. Run 'build' first.")
+                return
+            except ValueError as err:
+                print(f"Error: {err}")
+                return
+            print(f"TF-IDF score of '{args.term}' in document '{args.document_id}': {tfidf:.2f}")
         case _:
             parser.print_help()
 

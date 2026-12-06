@@ -1,10 +1,12 @@
-import string
+import collections
+import math
 import pickle
+import string
 from pathlib import Path
+
 from nltk.stem import PorterStemmer
 
 from lib.search_utils import load_movies
-
 
 stemmer = PorterStemmer()
 
@@ -23,12 +25,26 @@ def tokenize_text(text, stopwords):
     return tokens
 
 
+def tokenize_term(term):
+    tokens = tokenize_text(term, [])
+    if len(tokens) != 1:
+        raise ValueError(
+            f"Expected exactly 1 token for term {term!r}, got {len(tokens)}"
+        )
+    return tokens[0]
+
+
 class InvertedIndex:
     def __init__(self):
         self.index = {}
         self.docmap = {}
+        self.term_frequencies = {}
 
     def __add_document(self, doc_id, text):
+        if doc_id not in self.term_frequencies:
+            self.term_frequencies[doc_id] = collections.Counter()
+        counter = self.term_frequencies[doc_id]
+
         tokens = tokenize_text(text, [])
 
         for token in tokens:
@@ -37,11 +53,23 @@ class InvertedIndex:
 
             self.index[token].add(doc_id)
 
+        counter.update(tokens)
+
     def get_documents(self, term):
         if term not in self.index:
             return []
 
         return sorted(self.index[term])
+
+    def get_tf(self, doc_id, term):
+        counter = self.term_frequencies.get(doc_id)
+        return counter[term] if counter else 0
+
+    def get_idf(self, term):
+        total_doc_count = len(self.docmap)
+        matching_docs = self.index.get(term, set())
+        term_match_doc_count = len(matching_docs)
+        return math.log((total_doc_count + 1) / (term_match_doc_count + 1))
 
     def build(self):
         movies = load_movies()
@@ -64,11 +92,16 @@ class InvertedIndex:
         with open("cache/docmap.pkl", "wb") as file:
             pickle.dump(self.docmap, file)
 
+        with open("cache/term_frequencies.pkl", "wb") as file:
+            pickle.dump(self.term_frequencies, file)
+
     def load(self):
         with open("cache/index.pkl", "rb") as file:
             self.index = pickle.load(file)
         with open("cache/docmap.pkl", "rb") as file:
             self.docmap = pickle.load(file)
+        with open("cache/term_frequencies.pkl", "rb") as file:
+            self.term_frequencies = pickle.load(file)
 
 
 def build_command():
@@ -76,6 +109,35 @@ def build_command():
 
     inverted_index.build()
     inverted_index.save()
+
+
+def tf_command(doc_id, term):
+    tokenized_term = tokenize_term(term)
+
+    inverted_index = InvertedIndex()
+    inverted_index.load()
+
+    return inverted_index.get_tf(doc_id, tokenized_term)
+
+
+def idf_command(term):
+    tokenized_term = tokenize_term(term)
+
+    inverted_index = InvertedIndex()
+    inverted_index.load()
+
+    return inverted_index.get_idf(tokenized_term)
+
+
+def tfidf_command(document_id, term):
+    tokenized_term = tokenize_term(term)
+
+    inverted_index = InvertedIndex()
+    inverted_index.load()
+
+    tf = inverted_index.get_tf(document_id, tokenized_term)
+    idf = inverted_index.get_idf(tokenized_term)
+    return tf * idf
 
 
 def search_command(query, stopwords, limit=5):
