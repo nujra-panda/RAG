@@ -1,6 +1,14 @@
 import argparse
 
-from lib.keyword_search import build_command, search_command, tf_command, idf_command, tfidf_command
+from lib.keyword_search import (
+    bm25_idf_command,
+    build_command,
+    idf_command,
+    search_command,
+    tf_command,
+    tfidf_command,
+)
+
 from lib.search_utils import load_stopwords
 
 
@@ -25,6 +33,8 @@ def main() -> None:
     tfidf_parser.add_argument("document_id", type=int)
     tfidf_parser.add_argument("term", type=str)
 
+    bm25_idf_parser = subparsers.add_parser("bm25idf")
+    bm25_idf_parser.add_argument("term", type=str)
 
     args = parser.parse_args()
 
@@ -79,6 +89,19 @@ def main() -> None:
                 print(f"Error: {err}")
                 return
             print(f"TF-IDF score of '{args.term}' in document '{args.document_id}': {tfidf:.2f}")
+
+        case "bm25idf":
+            try:
+                bm25idf = bm25_idf_command(args.term)
+            except FileNotFoundError:
+                print("Error: index cache not found. Run 'build' first.")
+                return
+            except ValueError as err:
+                print(f"Error: {err}")
+                return
+
+            print(f"BM25 IDF score of '{args.term}': {bm25idf:.2f}")
+
         case _:
             parser.print_help()
 

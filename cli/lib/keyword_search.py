@@ -71,6 +71,11 @@ class InvertedIndex:
         term_match_doc_count = len(matching_docs)
         return math.log((total_doc_count + 1) / (term_match_doc_count + 1))
 
+    def get_bm25_idf(self, term):
+        doc_count = len(self.docmap)
+        df = len(self.index.get(term, set()))
+        return math.log((doc_count - df + 0.5) / (df + 0.5) + 1)
+
     def build(self):
         movies = load_movies()
 
@@ -127,6 +132,14 @@ def idf_command(term):
     inverted_index.load()
 
     return inverted_index.get_idf(tokenized_term)
+
+
+def bm25_idf_command(term: str) -> float:
+    inverted_index = InvertedIndex()
+    inverted_index.load()
+
+    tokenized_term = tokenize_term(term)
+    return inverted_index.get_bm25_idf(tokenized_term)
 
 
 def tfidf_command(document_id, term):
