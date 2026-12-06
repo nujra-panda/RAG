@@ -1,4 +1,5 @@
 import json
+import string
 
 
 def load_movies():
@@ -9,7 +10,10 @@ def load_movies():
 
 
 def load_stopwords():
+    table = str.maketrans("", "", string.punctuation)
     with open("data/stopwords.txt", "r") as file:
-        stopwords = file.read().splitlines()
-
-    return stopwords
+        return [
+            line.strip().lower().translate(table)
+            for line in file.read().splitlines()
+            if line.strip()
+        ]
